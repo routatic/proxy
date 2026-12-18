@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- AI/ML API provider (`"provider": "aimlapi"`) with `init --provider aimlapi` preset and `ROUTATIC_PROXY_AIMLAPI_API_KEY(S)` overrides; it only uses its own keys, never the global `api_key`
+
 ### Fixed
 - Accept `openrouter` and `aws-bedrock` in `model_overrides` and `model_family_overrides`, matching the providers `models` and `fallbacks` already allow (#134)
 - `routatic-proxy update` now fails before downloading, with an actionable message, when the install directory is not writable (e.g. root-owned `/usr/local/bin`)

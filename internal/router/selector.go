@@ -189,7 +189,9 @@ func (s *Selector) globalPreferProviders() []string {
 }
 
 // enabledProviders returns the providers that have an effective API key in the
-// active config. A non-empty global API key enables all known providers.
+// active config. A non-empty global API key enables all known providers
+// except AI/ML API, which only counts as enabled with its own key (the global
+// key is never sent to it).
 func enabledProviders(cfg *config.Config) map[string]bool {
 	enabled := make(map[string]bool)
 	globalKeys := cfg.EffectiveAPIKeys()
@@ -203,6 +205,9 @@ func enabledProviders(cfg *config.Config) map[string]bool {
 		if len(keys) > 0 || len(globalKeys) > 0 {
 			enabled[p] = true
 		}
+	}
+	if len(cfg.AIMLAPI.EffectiveAPIKeys()) > 0 {
+		enabled["aimlapi"] = true
 	}
 	return enabled
 }

@@ -26,6 +26,7 @@ type Config struct {
 	OpenCodeGo                     OpenCodeGoConfig         `json:"opencode_go"`
 	OpenCodeZen                    OpenCodeZenConfig        `json:"opencode_zen"`
 	OpenRouter                     OpenRouterConfig         `json:"openrouter"`
+	AIMLAPI                        AIMLAPIConfig            `json:"aimlapi"`
 	AnthropicFirst                 AnthropicFirstConfig     `json:"anthropic_first"`
 	Logging                        LoggingConfig            `json:"logging"`
 	Debug                          DebugConfig              `json:"debug"`
@@ -174,6 +175,33 @@ type OpenRouterConfig struct {
 // EffectiveAPIKeys returns the pool of API keys for OpenRouter.
 // APIKeys takes precedence; falls back to the single APIKey field.
 func (c *OpenRouterConfig) EffectiveAPIKeys() []string {
+	if len(c.APIKeys) > 0 {
+		return c.APIKeys
+	}
+	if c.APIKey != "" {
+		return []string{c.APIKey}
+	}
+	return nil
+}
+
+// AIMLAPIConfig holds the upstream AI/ML API settings (OpenAI-compatible).
+//
+// Unlike the other providers, AI/ML API never falls back to the global
+// api_key/api_keys: only keys configured here (or via
+// ROUTATIC_PROXY_AIMLAPI_API_KEY[S]) are sent to it, so an existing OpenCode
+// key is never forwarded to a third-party host.
+type AIMLAPIConfig struct {
+	BaseURL            string   `json:"base_url"`
+	APIKey             string   `json:"api_key,omitempty"`
+	APIKeys            []string `json:"api_keys,omitempty"`
+	TimeoutMs          int      `json:"timeout_ms"`
+	StreamTimeoutMs    int      `json:"stream_timeout_ms"`
+	StreamingTimeoutMs int      `json:"streaming_timeout_ms,omitempty"`
+}
+
+// EffectiveAPIKeys returns the pool of API keys for AI/ML API.
+// APIKeys takes precedence; falls back to the single APIKey field.
+func (c *AIMLAPIConfig) EffectiveAPIKeys() []string {
 	if len(c.APIKeys) > 0 {
 		return c.APIKeys
 	}

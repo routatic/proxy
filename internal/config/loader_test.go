@@ -1267,3 +1267,72 @@ func TestDefaults_StreamingTimeoutFallback(t *testing.T) {
 		t.Errorf("OpenCodeZen.StreamTimeoutMs = %d, want 700000 (should fallback to StreamingTimeoutMs)", cfg.OpenCodeZen.StreamTimeoutMs)
 	}
 }
+
+func TestAIMLAPIDefaultsAndEnvKey(t *testing.T) {
+	dir := t.TempDir()
+	cfgPath := filepath.Join(dir, "config.json")
+	if err := os.WriteFile(cfgPath, []byte(`{"api_key": "global-key"}`), 0644); err != nil {
+		t.Fatalf("failed to write test config: %v", err)
+	}
+	t.Setenv("ROUTATIC_PROXY_CONFIG", cfgPath)
+	t.Setenv("ROUTATIC_PROXY_AIMLAPI_API_KEY", "aimlapi-env-key")
+
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	if cfg.AIMLAPI.BaseURL != "https://api.aimlapi.com/v1/chat/completions" {
+		t.Errorf("AIMLAPI.BaseURL = %q, want default", cfg.AIMLAPI.BaseURL)
+	}
+	if cfg.AIMLAPI.APIKey != "aimlapi-env-key" {
+		t.Errorf("AIMLAPI.APIKey = %q, want %q", cfg.AIMLAPI.APIKey, "aimlapi-env-key")
+	}
+}
+
+func TestAIMLAPICommaSeparatedEnvKeys(t *testing.T) {
+	dir := t.TempDir()
+	cfgPath := filepath.Join(dir, "config.json")
+	if err := os.WriteFile(cfgPath, []byte(`{"api_key": "global-key", "aimlapi": {"api_key": "file-key"}}`), 0644); err != nil {
+		t.Fatalf("failed to write test config: %v", err)
+	}
+	t.Setenv("ROUTATIC_PROXY_CONFIG", cfgPath)
+	t.Setenv("ROUTATIC_PROXY_AIMLAPI_API_KEYS", "k1,k2")
+
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	if len(cfg.AIMLAPI.APIKeys) != 2 || cfg.AIMLAPI.APIKeys[0] != "k1" || cfg.AIMLAPI.APIKeys[1] != "k2" {
+		t.Errorf("AIMLAPI.APIKeys = %v, want [k1 k2]", cfg.AIMLAPI.APIKeys)
+	}
+	if cfg.AIMLAPI.APIKey != "" {
+		t.Errorf("AIMLAPI.APIKey = %q, want empty", cfg.AIMLAPI.APIKey)
+	}
+}
+
+func TestAIMLAPIUnresolvedEnvKeyRejected(t *testing.T) {
+	dir := t.TempDir()
+	cfgPath := filepath.Join(dir, "config.json")
+	if err := os.WriteFile(cfgPath, []byte(`{"api_key": "global-key", "aimlapi": {"api_key": "${ROUTATIC_TEST_UNSET_AIMLAPI_KEY}"}}`), 0644); err != nil {
+		t.Fatalf("failed to write test config: %v", err)
+	}
+	t.Setenv("ROUTATIC_PROXY_CONFIG", cfgPath)
+
+	if _, err := Load(); err == nil || !strings.Contains(err.Error(), "aimlapi.api_key") {
+		t.Errorf("Load() error = %v, want aimlapi.api_key validation error", err)
+	}
+}
+
+func TestAIMLAPIModelProviderAccepted(t *testing.T) {
+	dir := t.TempDir()
+	cfgPath := filepath.Join(dir, "config.json")
+	cfgJSON := `{"api_key": "global-key", "models": {"default": {"provider": "aimlapi", "model_id": "openai/gpt-5.4-mini"}}, "aimlapi": {"api_key": "k"}}`
+	if err := os.WriteFile(cfgPath, []byte(cfgJSON), 0644); err != nil {
+		t.Fatalf("failed to write test config: %v", err)
+	}
+	t.Setenv("ROUTATIC_PROXY_CONFIG", cfgPath)
+
+	if _, err := Load(); err != nil {
+		t.Errorf("Load() error = %v, want nil for provider aimlapi", err)
+	}
+}

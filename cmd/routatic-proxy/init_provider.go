@@ -46,6 +46,13 @@ var providerPresets = map[string]ProviderPreset{
 		BaseURL:     "https://openrouter.ai/api/v1/chat/completions",
 		Generator:   getOpenRouterConfig,
 	},
+	"aimlapi": {
+		Name:        "AI/ML API",
+		EnvVarName:  "ROUTATIC_PROXY_AIMLAPI_API_KEY",
+		Description: "AI/ML API - OpenAI-compatible API for Claude, GPT, Gemini, DeepSeek and more",
+		BaseURL:     "https://api.aimlapi.com/v1/chat/completions",
+		Generator:   getAIMLAPIConfig,
+	},
 }
 
 // getProviderConfig returns a config template optimized for a specific provider.
@@ -139,6 +146,97 @@ func getOpenRouterConfig() string {
   "openrouter": {
     "base_url": "https://openrouter.ai/api/v1/chat/completions",
     "api_key": "${ROUTATIC_PROXY_OPENROUTER_API_KEY}",
+    "api_keys": [],
+    "timeout_ms": 300000,
+    "stream_timeout_ms": 60000,
+    "streaming_timeout_ms": 600000
+  },
+
+  "logging": {
+    "level": "info",
+    "requests": true
+  }
+}
+`
+}
+
+// getAIMLAPIConfig returns a config optimized for AI/ML API.
+// Model IDs come from https://api.aimlapi.com/v1/models (chat-completions
+// models with tools and streaming support).
+func getAIMLAPIConfig() string {
+	return `{
+  "api_key": "${ROUTATIC_PROXY_API_KEY}",
+  "host": "127.0.0.1",
+  "port": 3456,
+  "hot_reload": false,
+  "enable_streaming_scenario_routing": false,
+  "respect_requested_model": false,
+
+  "models": {
+    "default": {
+      "provider": "aimlapi",
+      "model_id": "anthropic/claude-sonnet-5.5",
+      "temperature": 0.7,
+      "max_tokens": 8192
+    },
+    "background": {
+      "provider": "aimlapi",
+      "model_id": "openai/gpt-5.4-mini",
+      "temperature": 0.5,
+      "max_tokens": 2048
+    },
+    "think": {
+      "provider": "aimlapi",
+      "model_id": "anthropic/claude-sonnet-5.5",
+      "temperature": 0.7,
+      "max_tokens": 8192
+    },
+    "complex": {
+      "provider": "aimlapi",
+      "model_id": "anthropic/claude-opus-5.5",
+      "temperature": 0.7,
+      "max_tokens": 8192
+    },
+    "long_context": {
+      "provider": "aimlapi",
+      "model_id": "google/gemini-3.1-pro-preview",
+      "temperature": 0.7,
+      "max_tokens": 16384,
+      "context_threshold": 80000
+    },
+    "fast": {
+      "provider": "aimlapi",
+      "model_id": "anthropic/claude-haiku-5.5",
+      "temperature": 0.7,
+      "max_tokens": 4096
+    }
+  },
+
+  "fallbacks": {
+    "default": [
+      { "provider": "aimlapi", "model_id": "openai/gpt-5-5" },
+      { "provider": "aimlapi", "model_id": "deepseek/deepseek-v4.1-flash" }
+    ],
+    "background": [
+      { "provider": "aimlapi", "model_id": "deepseek/deepseek-v4.1-flash" }
+    ],
+    "think": [
+      { "provider": "aimlapi", "model_id": "anthropic/claude-opus-5.5" }
+    ],
+    "complex": [
+      { "provider": "aimlapi", "model_id": "anthropic/claude-sonnet-5.5" }
+    ],
+    "long_context": [
+      { "provider": "aimlapi", "model_id": "anthropic/claude-sonnet-5.5" }
+    ],
+    "fast": [
+      { "provider": "aimlapi", "model_id": "openai/gpt-5.4-mini" }
+    ]
+  },
+
+  "aimlapi": {
+    "base_url": "https://api.aimlapi.com/v1/chat/completions",
+    "api_key": "${ROUTATIC_PROXY_AIMLAPI_API_KEY}",
     "api_keys": [],
     "timeout_ms": 300000,
     "stream_timeout_ms": 60000,
