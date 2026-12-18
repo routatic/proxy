@@ -31,6 +31,8 @@ const (
 	defaultZenGeminiBaseURL    = "https://opencode.ai/zen/v1/models"
 
 	defaultOpenRouterBaseURL = "https://openrouter.ai/api/v1"
+
+	defaultAIMLAPIBaseURL = "https://api.aimlapi.com/v1/chat/completions"
 )
 
 // envVarPattern matches ${ENV_VAR} placeholders in config values.
@@ -204,6 +206,15 @@ func applyEnvOverrides(cfg *Config) {
 		cfg.OpenRouter.APIKey = ""
 	}
 
+	if v := envValue("ROUTATIC_PROXY_AIMLAPI_API_KEY"); v != "" {
+		cfg.AIMLAPI.APIKey = v
+		cfg.AIMLAPI.APIKeys = nil
+	}
+	if v := envValue("ROUTATIC_PROXY_AIMLAPI_API_KEYS"); v != "" {
+		cfg.AIMLAPI.APIKeys = parseCommaSeparatedKeys(v)
+		cfg.AIMLAPI.APIKey = ""
+	}
+
 	if v := envValue("ROUTATIC_PROXY_HOST"); v != "" {
 		cfg.Host = v
 	}
@@ -283,6 +294,19 @@ func applyDefaults(cfg *Config) {
 	if cfg.OpenRouter.BaseURL == "" {
 		cfg.OpenRouter.BaseURL = defaultOpenRouterBaseURL
 	}
+	if cfg.AIMLAPI.BaseURL == "" {
+		cfg.AIMLAPI.BaseURL = defaultAIMLAPIBaseURL
+	}
+	if cfg.AIMLAPI.TimeoutMs == 0 {
+		cfg.AIMLAPI.TimeoutMs = defaultTimeoutMs
+	}
+	if cfg.AIMLAPI.StreamTimeoutMs == 0 {
+		if cfg.AIMLAPI.StreamingTimeoutMs > 0 {
+			cfg.AIMLAPI.StreamTimeoutMs = cfg.AIMLAPI.StreamingTimeoutMs
+		} else {
+			cfg.AIMLAPI.StreamTimeoutMs = cfg.AIMLAPI.TimeoutMs
+		}
+	}
 	if cfg.OpenCodeZen.TimeoutMs == 0 {
 		cfg.OpenCodeZen.TimeoutMs = defaultTimeoutMs
 	}
@@ -360,6 +384,13 @@ func validate(cfg *Config) error {
 	}
 	if err := validateAPIKeys(cfg.OpenRouter.APIKeys); err != nil {
 		return fmt.Errorf("openrouter.api_keys: %w", err)
+	}
+
+	if err := validateSingleAPIKey(cfg.AIMLAPI.APIKey); err != nil {
+		return fmt.Errorf("aimlapi.api_key: %w", err)
+	}
+	if err := validateAPIKeys(cfg.AIMLAPI.APIKeys); err != nil {
+		return fmt.Errorf("aimlapi.api_keys: %w", err)
 	}
 
 	if err := validateModelOverrides(cfg.ModelOverrides); err != nil {

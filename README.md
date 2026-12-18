@@ -25,6 +25,7 @@
 | **OpenCode Zen** | Curated, tested models with pay-as-you-go pricing | Claude/GPT/Gemini access without multiple API keys |
 | **AWS Bedrock** | Enterprise-grade models on your own AWS infrastructure | Enterprises needing data sovereignty and compliance |
 | **OpenRouter** | Unified API for 100+ LLMs with automatic failover | Experimenting with models from multiple providers |
+| **AI/ML API** | OpenAI-compatible API for Claude, GPT, Gemini, DeepSeek and more | One pay-as-you-go key for many model vendors |
 | **Anthropic** | Native Claude models with anthropic-first failover mode | Claude-first workflows with OpenCode fallback |
 
 ---
@@ -43,7 +44,7 @@ OpenCode Go gives you access to powerful open coding models for **$5/month** (th
 
 ## Features
 
-- **Multi-Provider** — Route through OpenCode Go, OpenCode Zen, AWS Bedrock, or OpenRouter from a single config
+- **Multi-Provider** — Route through OpenCode Go, OpenCode Zen, AWS Bedrock, OpenRouter, or AI/ML API from a single config
 - **Transparent Proxy** — Claude Code sends Anthropic-format requests, proxy transforms to provider-native format and back
 - **Model Routing** — Automatically routes to different models based on context (default, thinking, long context, background)
 - **Streaming Scenario Routing** — Configurable routing for streaming requests (see [CONFIGURATION.md](CONFIGURATION.md#streaming-scenario-routing))

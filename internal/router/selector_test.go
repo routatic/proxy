@@ -617,3 +617,18 @@ func TestSelectCheapest_GlobalPreferProviders(t *testing.T) {
 		}
 	})
 }
+
+func TestEnabledProviders_AIMLAPIRequiresOwnKey(t *testing.T) {
+	globalOnly := enabledProviders(&config.Config{APIKey: "global-key"})
+	if globalOnly["aimlapi"] {
+		t.Error("global api_key must not enable aimlapi")
+	}
+	if !globalOnly["opencode-go"] {
+		t.Error("global api_key should still enable opencode-go")
+	}
+
+	own := enabledProviders(&config.Config{AIMLAPI: config.AIMLAPIConfig{APIKey: "aimlapi-key"}})
+	if !own["aimlapi"] {
+		t.Error("aimlapi.api_key should enable aimlapi")
+	}
+}

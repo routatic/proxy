@@ -423,6 +423,41 @@ The `model_id` in your config must match OpenRouter's model identifier exactly (
 }
 ```
 
+### AI/ML API (`aimlapi`)
+
+- OpenAI-compatible API for Claude, GPT, Gemini, DeepSeek, Kimi, GLM and other models
+- Uses OpenAI Chat Completions API format
+- Pay-as-you-go pricing
+- Set `"provider": "aimlapi"` in your model config to use AI/ML API
+- Generate a starter config with `routatic-proxy init --provider aimlapi`
+
+```json
+{
+  "aimlapi": {
+    "base_url": "https://api.aimlapi.com/v1/chat/completions",
+    "api_key": "${ROUTATIC_PROXY_AIMLAPI_API_KEY}",
+    "api_keys": [],
+    "timeout_ms": 300000,
+    "stream_timeout_ms": 60000
+  }
+}
+```
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `base_url` | `string` | No | Chat Completions endpoint. Default: `https://api.aimlapi.com/v1/chat/completions` |
+| `api_key` | `string` | Yes* | Single API key. Keys: https://aimlapi.com/app/keys |
+| `api_keys` | `string[]` | Yes* | Multiple API keys for round-robin rotation |
+| `timeout_ms` | `int` | No | Request timeout in milliseconds |
+| `stream_timeout_ms` | `int` | No | Idle timeout between streamed chunks |
+| `streaming_timeout_ms` | `int` | No | Total timeout for a streaming request |
+
+*AI/ML API only uses its own keys. The global `api_key`/`api_keys` is **not** sent to AI/ML API, and a global key alone does not enable it for cost-based routing. The global `api_key` is still required by config validation.
+
+Environment overrides: `ROUTATIC_PROXY_AIMLAPI_API_KEY` and `ROUTATIC_PROXY_AIMLAPI_API_KEYS` (same precedence rules as OpenRouter).
+
+The `model_id` must match an AI/ML API model ID exactly, e.g. `anthropic/claude-sonnet-5.5`, `openai/gpt-5.4-mini`, `google/gemini-3.1-pro-preview`. The full list is at `https://api.aimlapi.com/v1/models` (use models with `type` `openai/chat-completions`). Cost-based routing relies on the models.dev catalog, so AI/ML API models are routed by explicit `model_id` in `models`/`fallbacks`.
+
 ## Environment Variables
 
 Environment variables override config file values. Config values also support `${VAR}` interpolation.
@@ -437,6 +472,8 @@ Environment variables override config file values. Config values also support `$
 | `ROUTATIC_PROXY_OPENCODE_ZEN_URL` | OpenCode Zen API endpoint              | `https://opencode.ai/zen/v1/chat/completions`    |
 | `ROUTATIC_PROXY_OPENROUTER_API_KEY` | OpenRouter single API key           | —                                                |
 | `ROUTATIC_PROXY_OPENROUTER_API_KEYS` | OpenRouter key pool (comma-separated) | —                                             |
+| `ROUTATIC_PROXY_AIMLAPI_API_KEY` | AI/ML API single API key               | —                                                |
+| `ROUTATIC_PROXY_AIMLAPI_API_KEYS` | AI/ML API key pool (comma-separated)  | —                                                |
 | `ROUTATIC_PROXY_LOG_LEVEL`    | Log level: `debug`, `info`, `warn`, `error` | `info`                                           |
 
 Legacy equivalents such as `OC_GO_CC_API_KEY`, `OC_GO_CC_CONFIG`, and `OC_GO_CC_PORT` continue to work. When both names are set, the `ROUTATIC_PROXY_*` value wins.

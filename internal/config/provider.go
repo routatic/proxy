@@ -15,6 +15,7 @@ const (
 	ProviderOpenCodeZen = "opencode-zen"
 	ProviderAWSBedrock  = "aws-bedrock"
 	ProviderOpenRouter  = "openrouter"
+	ProviderAIMLAPI     = "aimlapi"
 )
 
 // KnownProviders lists every canonical provider name, in the order used for
@@ -24,6 +25,7 @@ var KnownProviders = []string{
 	ProviderOpenCodeZen,
 	ProviderAWSBedrock,
 	ProviderOpenRouter,
+	ProviderAIMLAPI,
 }
 
 // NormalizeProvider maps a configured provider string to its canonical form.
@@ -47,7 +49,7 @@ func IsKnownProvider(provider string) bool {
 }
 
 // quotedKnownProviders renders the known provider names for error messages,
-// e.g. `"opencode-go", "opencode-zen", "aws-bedrock" or "openrouter"`.
+// e.g. `"opencode-go", "opencode-zen", "aws-bedrock", "openrouter" or "aimlapi"`.
 func quotedKnownProviders() string {
 	quoted := make([]string, len(KnownProviders))
 	for i, p := range KnownProviders {
