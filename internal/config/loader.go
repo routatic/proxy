@@ -297,6 +297,16 @@ func applyDefaults(cfg *Config) {
 	if cfg.AIMLAPI.BaseURL == "" {
 		cfg.AIMLAPI.BaseURL = defaultAIMLAPIBaseURL
 	}
+	if cfg.AIMLAPI.TimeoutMs == 0 {
+		cfg.AIMLAPI.TimeoutMs = defaultTimeoutMs
+	}
+	if cfg.AIMLAPI.StreamTimeoutMs == 0 {
+		if cfg.AIMLAPI.StreamingTimeoutMs > 0 {
+			cfg.AIMLAPI.StreamTimeoutMs = cfg.AIMLAPI.StreamingTimeoutMs
+		} else {
+			cfg.AIMLAPI.StreamTimeoutMs = cfg.AIMLAPI.TimeoutMs
+		}
+	}
 	if cfg.OpenCodeZen.TimeoutMs == 0 {
 		cfg.OpenCodeZen.TimeoutMs = defaultTimeoutMs
 	}

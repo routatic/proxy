@@ -1287,6 +1287,21 @@ func TestAIMLAPIDefaultsAndEnvKey(t *testing.T) {
 	if cfg.AIMLAPI.APIKey != "aimlapi-env-key" {
 		t.Errorf("AIMLAPI.APIKey = %q, want %q", cfg.AIMLAPI.APIKey, "aimlapi-env-key")
 	}
+	if cfg.AIMLAPI.TimeoutMs != defaultTimeoutMs {
+		t.Errorf("AIMLAPI.TimeoutMs = %d, want %d", cfg.AIMLAPI.TimeoutMs, defaultTimeoutMs)
+	}
+	if cfg.AIMLAPI.StreamTimeoutMs != defaultTimeoutMs {
+		t.Errorf("AIMLAPI.StreamTimeoutMs = %d, want %d (should default to TimeoutMs when unset)",
+			cfg.AIMLAPI.StreamTimeoutMs, defaultTimeoutMs)
+	}
+}
+
+func TestAIMLAPIStreamTimeoutFallsBackToStreamingTimeout(t *testing.T) {
+	cfg := &Config{AIMLAPI: AIMLAPIConfig{StreamingTimeoutMs: 600000}}
+	applyDefaults(cfg)
+	if cfg.AIMLAPI.StreamTimeoutMs != 600000 {
+		t.Errorf("AIMLAPI.StreamTimeoutMs = %d, want 600000 (should fallback to StreamingTimeoutMs)", cfg.AIMLAPI.StreamTimeoutMs)
+	}
 }
 
 func TestAIMLAPICommaSeparatedEnvKeys(t *testing.T) {
