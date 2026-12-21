@@ -647,6 +647,38 @@ func TestProxyStream_ReasoningBeforeContentFastPathRegression(t *testing.T) {
 	}
 }
 
+// TestProxyStream_TextFastPathDecodesJSONEscapes ensures the content fast
+// path decodes JSON string escapes instead of forwarding the raw escaped
+// slice. Without decoding, newlines arrive at the client as literal "\n"
+// and writeSSEEvent escapes the backslash a second time.
+func TestProxyStream_TextFastPathDecodesJSONEscapes(t *testing.T) {
+	handler := NewStreamHandler()
+	w := newMockResponseWriter()
+	body := sseLines(
+		`{"choices":[{"delta":{"content":"first line\n\n## Heading\n\t\"quoted\" \\n literal"}}]}`,
+		`{"choices":[{"delta":{},"finish_reason":"stop"}]}`,
+	)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	if err := handler.ProxyStream(w, body, "deepseek-v4-flash", ctx, 0, cancel); err != nil {
+		t.Fatalf("ProxyStream error: %v", err)
+	}
+
+	events := parseSSEEvents(t, w.buf.String())
+	var text string
+	for _, ev := range events {
+		if ev.Type == "content_block_delta" && ev.Delta != nil && ev.Delta.Type == "text_delta" {
+			text += ev.Delta.Text
+		}
+	}
+	want := "first line\n\n## Heading\n\t\"quoted\" \\n literal"
+	if text != want {
+		t.Fatalf("text delta = %q, want %q", text, want)
+	}
+}
+
 // TestProxyStream_ToolCallFinishReasonWithUsage verifies that when finish_reason
 // arrives (fast path) followed by a usage-only chunk, tool blocks are closed
 // exactly once — no duplicate content_block_stop from EOF cleanup.

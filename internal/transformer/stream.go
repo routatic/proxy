@@ -436,49 +436,58 @@ func (h *StreamHandler) processSSELine(
 				}
 			}
 			if end != -1 {
-				content := data[start : start+end]
-				if len(content) > 0 {
-					if !*contentStarted {
-						// If reasoning was already started, close it first
-						closed, err := closeOpenBlock(w, *contentIndex, contentStarted, reasoningStarted)
-						if err != nil {
-							return ErrClientDisconnected
+				// Decode the JSON string literal before forwarding it. The
+				// upstream SSE payload escapes newlines, quotes, tabs, and
+				// backslashes; copying the raw slice would forward those
+				// escape sequences as literal text, and writeSSEEvent would
+				// then escape the backslash a second time.
+				var content string
+				if err := json.Unmarshal(data[start-1:start+end+1], &content); err == nil {
+					if len(content) > 0 {
+						if !*contentStarted {
+							// If reasoning was already started, close it first
+							closed, err := closeOpenBlock(w, *contentIndex, contentStarted, reasoningStarted)
+							if err != nil {
+								return ErrClientDisconnected
+							}
+							if closed {
+								*contentIndex++
+							}
+							*contentStarted = true
+							// Send content_block_start
+							startEvent := types.MessageEvent{
+								Type:         "content_block_start",
+								Index:        contentIndex,
+								ContentBlock: &types.ContentBlock{Type: "text", Text: ""},
+							}
+							if err := writeSSEEvent(w, startEvent); err != nil {
+								return ErrClientDisconnected
+							}
 						}
-						if closed {
-							*contentIndex++
-						}
-						*contentStarted = true
-						// Send content_block_start
-						startEvent := types.MessageEvent{
-							Type:         "content_block_start",
-							Index:        contentIndex,
-							ContentBlock: &types.ContentBlock{Type: "text", Text: ""},
-						}
-						if err := writeSSEEvent(w, startEvent); err != nil {
-							return ErrClientDisconnected
-						}
-					}
 
-					// Send content_block_delta
-					delta := types.Delta{
-						Type: "text_delta",
-						Text: string(content),
+						// Send content_block_delta
+						delta := types.Delta{
+							Type: "text_delta",
+							Text: content,
+						}
+						event := types.MessageEvent{
+							Type:  "content_block_delta",
+							Index: contentIndex,
+							Delta: &delta,
+						}
+						if err := writeSSEEvent(w, event); err != nil {
+							return ErrClientDisconnected
+						}
+						flusher.Flush()
 					}
-					event := types.MessageEvent{
-						Type:  "content_block_delta",
-						Index: contentIndex,
-						Delta: &delta,
-					}
-					if err := writeSSEEvent(w, event); err != nil {
-						return ErrClientDisconnected
-					}
-					flusher.Flush()
+					// Valid SSE line accepted via fast path — reset the
+					// consecutive decode failure counter so interleaved valid
+					// chunks don't accumulate spurious "too many failures".
+					*decodeErrors = 0
+					return nil
 				}
-				// Valid SSE line accepted via fast path — reset the
-				// consecutive decode failure counter so interleaved valid
-				// chunks don't accumulate spurious "too many failures".
-				*decodeErrors = 0
-				return nil
+				// Not a valid JSON string; let the full parser below handle or
+				// reject the chunk.
 			}
 		}
 	}
