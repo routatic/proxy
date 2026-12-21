@@ -679,6 +679,40 @@ func TestProxyStream_TextFastPathDecodesJSONEscapes(t *testing.T) {
 	}
 }
 
+// TestProxyStream_TextFastPathForwardsMalformedEscape ensures a content chunk
+// with an invalid JSON escape keeps the old lenient behavior: the raw slice is
+// forwarded and repeated bad chunks do not trip the stream decode-error limit.
+func TestProxyStream_TextFastPathForwardsMalformedEscape(t *testing.T) {
+	handler := NewStreamHandler()
+	w := newMockResponseWriter()
+	body := sseLines(
+		`{"choices":[{"delta":{"content":"bad \q escape"}}]}`,
+		`{"choices":[{"delta":{"content":"bad \q escape"}}]}`,
+		`{"choices":[{"delta":{"content":"bad \q escape"}}]}`,
+		`{"choices":[{"delta":{"content":"bad \q escape"}}]}`,
+		`{"choices":[{"delta":{},"finish_reason":"stop"}]}`,
+	)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	if err := handler.ProxyStream(w, body, "deepseek-v4-flash", ctx, 0, cancel); err != nil {
+		t.Fatalf("ProxyStream error: %v", err)
+	}
+
+	events := parseSSEEvents(t, w.buf.String())
+	var text string
+	for _, ev := range events {
+		if ev.Type == "content_block_delta" && ev.Delta != nil && ev.Delta.Type == "text_delta" {
+			text += ev.Delta.Text
+		}
+	}
+	want := strings.Repeat("bad \\q escape", 4)
+	if text != want {
+		t.Fatalf("text delta = %q, want %q", text, want)
+	}
+}
+
 // TestProxyStream_ToolCallFinishReasonWithUsage verifies that when finish_reason
 // arrives (fast path) followed by a usage-only chunk, tool blocks are closed
 // exactly once — no duplicate content_block_stop from EOF cleanup.
