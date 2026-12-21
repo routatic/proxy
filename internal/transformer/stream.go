@@ -436,7 +436,25 @@ func (h *StreamHandler) processSSELine(
 				}
 			}
 			if end != -1 {
-				content := data[start : start+end]
+				// A JSON string without escapes decodes to the raw bytes, so
+				// avoid the parser for the common case. Only decode when the
+				// upstream payload actually contains an escape sequence.
+				raw := suffix[:end]
+				var content string
+				if bytes.IndexByte(raw, '\\') >= 0 {
+					var decoded string
+					if err := json.Unmarshal(data[start-1:start+end+1], &decoded); err == nil {
+						content = decoded
+					} else {
+						// Keep the raw slice when escape decoding fails. This
+						// preserves the old lenient fast-path behavior instead
+						// of dropping the chunk or counting it toward the
+						// stream decode-error limit.
+						content = string(raw)
+					}
+				} else {
+					content = string(raw)
+				}
 				if len(content) > 0 {
 					if !*contentStarted {
 						// If reasoning was already started, close it first
@@ -462,7 +480,7 @@ func (h *StreamHandler) processSSELine(
 					// Send content_block_delta
 					delta := types.Delta{
 						Type: "text_delta",
-						Text: string(content),
+						Text: content,
 					}
 					event := types.MessageEvent{
 						Type:  "content_block_delta",
@@ -474,9 +492,9 @@ func (h *StreamHandler) processSSELine(
 					}
 					flusher.Flush()
 				}
-				// Valid SSE line accepted via fast path — reset the
-				// consecutive decode failure counter so interleaved valid
-				// chunks don't accumulate spurious "too many failures".
+				// Line handled via fast path — reset the consecutive decode
+				// failure counter so interleaved chunks don't accumulate
+				// spurious "too many failures".
 				*decodeErrors = 0
 				return nil
 			}
