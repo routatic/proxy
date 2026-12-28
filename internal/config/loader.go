@@ -31,6 +31,8 @@ const (
 	defaultZenGeminiBaseURL    = "https://opencode.ai/zen/v1/models"
 
 	defaultOpenRouterBaseURL = "https://openrouter.ai/api/v1"
+
+	defaultTrustedRouterBaseURL = "https://api.trustedrouter.com/v1/chat/completions"
 )
 
 // envVarPattern matches ${ENV_VAR} placeholders in config values.
@@ -204,6 +206,15 @@ func applyEnvOverrides(cfg *Config) {
 		cfg.OpenRouter.APIKey = ""
 	}
 
+	if v := envValue("ROUTATIC_PROXY_TRUSTEDROUTER_API_KEY"); v != "" {
+		cfg.TrustedRouter.APIKey = v
+		cfg.TrustedRouter.APIKeys = nil
+	}
+	if v := envValue("ROUTATIC_PROXY_TRUSTEDROUTER_API_KEYS"); v != "" {
+		cfg.TrustedRouter.APIKeys = parseCommaSeparatedKeys(v)
+		cfg.TrustedRouter.APIKey = ""
+	}
+
 	if v := envValue("ROUTATIC_PROXY_HOST"); v != "" {
 		cfg.Host = v
 	}
@@ -283,6 +294,9 @@ func applyDefaults(cfg *Config) {
 	if cfg.OpenRouter.BaseURL == "" {
 		cfg.OpenRouter.BaseURL = defaultOpenRouterBaseURL
 	}
+	if cfg.TrustedRouter.BaseURL == "" {
+		cfg.TrustedRouter.BaseURL = defaultTrustedRouterBaseURL
+	}
 	if cfg.OpenCodeZen.TimeoutMs == 0 {
 		cfg.OpenCodeZen.TimeoutMs = defaultTimeoutMs
 	}
@@ -360,6 +374,13 @@ func validate(cfg *Config) error {
 	}
 	if err := validateAPIKeys(cfg.OpenRouter.APIKeys); err != nil {
 		return fmt.Errorf("openrouter.api_keys: %w", err)
+	}
+
+	if err := validateSingleAPIKey(cfg.TrustedRouter.APIKey); err != nil {
+		return fmt.Errorf("trustedrouter.api_key: %w", err)
+	}
+	if err := validateAPIKeys(cfg.TrustedRouter.APIKeys); err != nil {
+		return fmt.Errorf("trustedrouter.api_keys: %w", err)
 	}
 
 	if err := validateModelOverrides(cfg.ModelOverrides); err != nil {

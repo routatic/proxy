@@ -5,6 +5,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/routatic/proxy/internal/config"
 )
 
 func TestInitCmd_ProviderFlag(t *testing.T) {
@@ -19,6 +21,11 @@ func TestInitCmd_ProviderFlag(t *testing.T) {
 			name:         "openrouter provider",
 			provider:     "openrouter",
 			wantProvider: "openrouter",
+		},
+		{
+			name:         "trustedrouter provider",
+			provider:     "trustedrouter",
+			wantProvider: "trustedrouter",
 		},
 		{
 			name:         "aws-bedrock provider",
@@ -309,4 +316,30 @@ func mustParseConfig(t *testing.T, s string) map[string]any {
 		t.Fatalf("invalid JSON config: %v", err)
 	}
 	return m
+}
+
+// The generated file must load once the environment variable it names is set.
+func TestInitCmd_TrustedRouterConfigLoads(t *testing.T) {
+	t.Setenv("ROUTATIC_PROXY_CONFIG", filepath.Join(t.TempDir(), "config.json"))
+	t.Setenv("ROUTATIC_PROXY_API_KEY", "")
+
+	cmd := initCmd()
+	cmd.SetArgs([]string{"--provider", "trustedrouter"})
+	if err := cmd.Execute(); err != nil {
+		t.Fatalf("init failed: %v", err)
+	}
+
+	t.Setenv("ROUTATIC_PROXY_TRUSTEDROUTER_API_KEY", "trustedrouter-key")
+	cfg, err := config.Load()
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	if got := cfg.TrustedRouter.EffectiveAPIKeys(); len(got) != 1 || got[0] != "trustedrouter-key" {
+		t.Errorf("TrustedRouter keys = %v, want the key from the environment", got)
+	}
+	for scenario, model := range cfg.Models {
+		if model.Provider != "trustedrouter" {
+			t.Errorf("models.%s provider = %q, want trustedrouter", scenario, model.Provider)
+		}
+	}
 }

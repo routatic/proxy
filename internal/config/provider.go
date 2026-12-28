@@ -7,14 +7,15 @@ import (
 
 // Canonical provider identifiers. These are the values accepted in a
 // ModelConfig's `provider` field, and they name the upstream that serves the
-// model. config is the lowest layer that knows about all four providers (it
+// model. config is the lowest layer that knows about every provider (it
 // holds their connection settings), so the names live here and higher layers
 // alias them.
 const (
-	ProviderOpenCodeGo  = "opencode-go"
-	ProviderOpenCodeZen = "opencode-zen"
-	ProviderAWSBedrock  = "aws-bedrock"
-	ProviderOpenRouter  = "openrouter"
+	ProviderOpenCodeGo    = "opencode-go"
+	ProviderOpenCodeZen   = "opencode-zen"
+	ProviderAWSBedrock    = "aws-bedrock"
+	ProviderOpenRouter    = "openrouter"
+	ProviderTrustedRouter = "trustedrouter"
 )
 
 // KnownProviders lists every canonical provider name, in the order used for
@@ -24,6 +25,7 @@ var KnownProviders = []string{
 	ProviderOpenCodeZen,
 	ProviderAWSBedrock,
 	ProviderOpenRouter,
+	ProviderTrustedRouter,
 }
 
 // NormalizeProvider maps a configured provider string to its canonical form.
@@ -47,7 +49,7 @@ func IsKnownProvider(provider string) bool {
 }
 
 // quotedKnownProviders renders the known provider names for error messages,
-// e.g. `"opencode-go", "opencode-zen", "aws-bedrock" or "openrouter"`.
+// e.g. `"opencode-go", "opencode-zen", "aws-bedrock", "openrouter" or "trustedrouter"`.
 func quotedKnownProviders() string {
 	quoted := make([]string, len(KnownProviders))
 	for i, p := range KnownProviders {
