@@ -46,6 +46,13 @@ var providerPresets = map[string]ProviderPreset{
 		BaseURL:     "https://openrouter.ai/api/v1/chat/completions",
 		Generator:   getOpenRouterConfig,
 	},
+	"trustedrouter": {
+		Name:        "TrustedRouter",
+		EnvVarName:  "ROUTATIC_PROXY_TRUSTEDROUTER_API_KEY",
+		Description: "TrustedRouter - one API for models from many providers",
+		BaseURL:     "https://api.trustedrouter.com/v1/chat/completions",
+		Generator:   getTrustedRouterConfig,
+	},
 }
 
 // getProviderConfig returns a config template optimized for a specific provider.
@@ -139,6 +146,97 @@ func getOpenRouterConfig() string {
   "openrouter": {
     "base_url": "https://openrouter.ai/api/v1/chat/completions",
     "api_key": "${ROUTATIC_PROXY_OPENROUTER_API_KEY}",
+    "api_keys": [],
+    "timeout_ms": 300000,
+    "stream_timeout_ms": 60000,
+    "streaming_timeout_ms": 600000
+  },
+
+  "logging": {
+    "level": "info",
+    "requests": true
+  }
+}
+`
+}
+
+// getTrustedRouterConfig returns a config optimized for TrustedRouter.
+// The top-level api_key is a placeholder: the loader requires one, but
+// TrustedRouter models only use the key in the "trustedrouter" section.
+func getTrustedRouterConfig() string {
+	return `{
+  "api_key": "unused-with-trustedrouter",
+  "host": "127.0.0.1",
+  "port": 3456,
+  "hot_reload": false,
+  "enable_streaming_scenario_routing": false,
+  "respect_requested_model": false,
+
+  "models": {
+    "default": {
+      "provider": "trustedrouter",
+      "model_id": "anthropic/claude-sonnet-4.6",
+      "temperature": 0.7,
+      "max_tokens": 8192
+    },
+    "background": {
+      "provider": "trustedrouter",
+      "model_id": "z-ai/glm-5.3-flash",
+      "temperature": 0.5,
+      "max_tokens": 2048
+    },
+    "think": {
+      "provider": "trustedrouter",
+      "model_id": "anthropic/claude-sonnet-4.6",
+      "temperature": 0.7,
+      "max_tokens": 8192
+    },
+    "complex": {
+      "provider": "trustedrouter",
+      "model_id": "anthropic/claude-opus-4.6",
+      "temperature": 0.7,
+      "max_tokens": 8192
+    },
+    "long_context": {
+      "provider": "trustedrouter",
+      "model_id": "google/gemini-3.6-flash",
+      "temperature": 0.7,
+      "max_tokens": 16384,
+      "context_threshold": 80000
+    },
+    "fast": {
+      "provider": "trustedrouter",
+      "model_id": "z-ai/glm-5.3-flash",
+      "temperature": 0.7,
+      "max_tokens": 4096
+    }
+  },
+
+  "fallbacks": {
+    "default": [
+      { "provider": "trustedrouter", "model_id": "z-ai/glm-5.4" },
+      { "provider": "trustedrouter", "model_id": "moonshotai/kimi-k3.1-pro" }
+    ],
+    "background": [
+      { "provider": "trustedrouter", "model_id": "deepseek/deepseek-v4.1-flash" }
+    ],
+    "think": [
+      { "provider": "trustedrouter", "model_id": "anthropic/claude-opus-4.6" }
+    ],
+    "complex": [
+      { "provider": "trustedrouter", "model_id": "anthropic/claude-sonnet-4.6" }
+    ],
+    "long_context": [
+      { "provider": "trustedrouter", "model_id": "anthropic/claude-sonnet-4.6" }
+    ],
+    "fast": [
+      { "provider": "trustedrouter", "model_id": "deepseek/deepseek-v4.1-flash" }
+    ]
+  },
+
+  "trustedrouter": {
+    "base_url": "https://api.trustedrouter.com/v1/chat/completions",
+    "api_key": "${ROUTATIC_PROXY_TRUSTEDROUTER_API_KEY}",
     "api_keys": [],
     "timeout_ms": 300000,
     "stream_timeout_ms": 60000,

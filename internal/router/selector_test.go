@@ -617,3 +617,21 @@ func TestSelectCheapest_GlobalPreferProviders(t *testing.T) {
 		}
 	})
 }
+
+func TestEnabledProviders_TrustedRouterNeedsItsOwnKey(t *testing.T) {
+	tests := []struct {
+		name string
+		cfg  *config.Config
+		want bool
+	}{
+		{name: "global key only", cfg: &config.Config{APIKey: "global-key"}, want: false},
+		{name: "own key", cfg: &config.Config{TrustedRouter: config.TrustedRouterConfig{APIKey: "trustedrouter-key"}}, want: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := enabledProviders(tt.cfg)["trustedrouter"]; got != tt.want {
+				t.Errorf("trustedrouter enabled = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}

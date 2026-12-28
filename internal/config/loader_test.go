@@ -1267,3 +1267,69 @@ func TestDefaults_StreamingTimeoutFallback(t *testing.T) {
 		t.Errorf("OpenCodeZen.StreamTimeoutMs = %d, want 700000 (should fallback to StreamingTimeoutMs)", cfg.OpenCodeZen.StreamTimeoutMs)
 	}
 }
+
+func TestEnvOverrides_TrustedRouterKeys(t *testing.T) {
+	tests := []struct {
+		name     string
+		env      map[string]string
+		wantKeys []string
+	}{
+		{
+			name:     "file key",
+			wantKeys: []string{"trustedrouter-file-key"},
+		},
+		{
+			name:     "single key",
+			env:      map[string]string{"ROUTATIC_PROXY_TRUSTEDROUTER_API_KEY": "trustedrouter-env-key"},
+			wantKeys: []string{"trustedrouter-env-key"},
+		},
+		{
+			name: "key pool wins",
+			env: map[string]string{
+				"ROUTATIC_PROXY_TRUSTEDROUTER_API_KEY":  "trustedrouter-env-key",
+				"ROUTATIC_PROXY_TRUSTEDROUTER_API_KEYS": "key-1,key-2",
+			},
+			wantKeys: []string{"key-1", "key-2"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cfgPath := filepath.Join(t.TempDir(), "config.json")
+			cfgJSON := `{"api_key": "global-key", "trustedrouter": {"api_key": "trustedrouter-file-key"}}`
+			if err := os.WriteFile(cfgPath, []byte(cfgJSON), 0644); err != nil {
+				t.Fatalf("failed to write test config: %v", err)
+			}
+			t.Setenv("ROUTATIC_PROXY_CONFIG", cfgPath)
+			t.Setenv("ROUTATIC_PROXY_TRUSTEDROUTER_API_KEY", tt.env["ROUTATIC_PROXY_TRUSTEDROUTER_API_KEY"])
+			t.Setenv("ROUTATIC_PROXY_TRUSTEDROUTER_API_KEYS", tt.env["ROUTATIC_PROXY_TRUSTEDROUTER_API_KEYS"])
+
+			cfg, err := Load()
+			if err != nil {
+				t.Fatalf("Load() error = %v", err)
+			}
+			got := cfg.TrustedRouter.EffectiveAPIKeys()
+			if strings.Join(got, ",") != strings.Join(tt.wantKeys, ",") {
+				t.Errorf("TrustedRouter keys = %v, want %v", got, tt.wantKeys)
+			}
+			if want := "https://api.trustedrouter.com/v1/chat/completions"; cfg.TrustedRouter.BaseURL != want {
+				t.Errorf("TrustedRouter.BaseURL = %q, want %q", cfg.TrustedRouter.BaseURL, want)
+			}
+		})
+	}
+}
+
+func TestLoad_RejectsUnresolvedTrustedRouterKeys(t *testing.T) {
+	for _, section := range []string{
+		`{"api_key": "${ROUTATIC_TEST_UNSET_KEY}"}`,
+		`{"api_keys": ["${ROUTATIC_TEST_UNSET_KEY}"]}`,
+	} {
+		cfgPath := filepath.Join(t.TempDir(), "config.json")
+		if err := os.WriteFile(cfgPath, []byte(`{"api_key": "global-key", "trustedrouter": `+section+`}`), 0644); err != nil {
+			t.Fatalf("failed to write test config: %v", err)
+		}
+		t.Setenv("ROUTATIC_PROXY_CONFIG", cfgPath)
+		if _, err := Load(); err == nil || !strings.Contains(err.Error(), "trustedrouter.api_key") {
+			t.Errorf("Load() with %s error = %v, want a trustedrouter.api_key error", section, err)
+		}
+	}
+}

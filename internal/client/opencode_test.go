@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -1148,5 +1149,150 @@ func TestOpenCodeClient_ZenOmitsOpenCodeSessionHeader(t *testing.T) {
 
 	if gotSession != "" {
 		t.Errorf("OpenCode Zen must not receive %s, got %q", core.OpenCodeSessionHeader, gotSession)
+	}
+}
+
+func TestTrustedRouterKeys_NeverUsesGlobalKey(t *testing.T) {
+	model := config.ModelConfig{Provider: ProviderTrustedRouter, ModelID: "z-ai/glm-5.4"}
+
+	tests := []struct {
+		name string
+		cfg  *config.Config
+		want []string
+	}{
+		{
+			name: "own key",
+			cfg: &config.Config{
+				APIKey:        "global-key",
+				TrustedRouter: config.TrustedRouterConfig{APIKey: "trustedrouter-key"},
+			},
+			want: []string{"trustedrouter-key"},
+		},
+		{
+			name: "key pool",
+			cfg: &config.Config{
+				TrustedRouter: config.TrustedRouterConfig{APIKeys: []string{"key-1", "key-2"}},
+			},
+			want: []string{"key-1", "key-2"},
+		},
+		{
+			name: "only a global key",
+			cfg: &config.Config{
+				APIKey:     "global-key",
+				OpenRouter: config.OpenRouterConfig{APIKey: "openrouter-key"},
+			},
+			want: nil,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			c := NewOpenCodeClient(config.NewAtomicConfig(tt.cfg, ""), nil)
+			got := c.getProviderAPIKeys(model)
+			if strings.Join(got, ",") != strings.Join(tt.want, ",") {
+				t.Errorf("getProviderAPIKeys() = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestTrustedRouterTimeout(t *testing.T) {
+	model := config.ModelConfig{Provider: ProviderTrustedRouter, ModelID: "z-ai/glm-5.4"}
+
+	tests := []struct {
+		name                     string
+		cfg                      config.TrustedRouterConfig
+		request, idle, streaming time.Duration
+	}{
+		{
+			name:      "own values",
+			cfg:       config.TrustedRouterConfig{TimeoutMs: 120000, StreamTimeoutMs: 180000, StreamingTimeoutMs: 240000},
+			request:   120 * time.Second,
+			idle:      180 * time.Second,
+			streaming: 240 * time.Second,
+		},
+		{
+			name:      "falls back to timeout_ms",
+			cfg:       config.TrustedRouterConfig{TimeoutMs: 120000},
+			request:   120 * time.Second,
+			idle:      120 * time.Second,
+			streaming: 120 * time.Second,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			c := NewOpenCodeClient(config.NewAtomicConfig(&config.Config{TrustedRouter: tt.cfg}, ""), nil)
+			if got := c.RequestTimeout(model); got != tt.request {
+				t.Errorf("RequestTimeout = %v, want %v", got, tt.request)
+			}
+			if got := c.StreamIdleTimeout(model); got != tt.idle {
+				t.Errorf("StreamIdleTimeout = %v, want %v", got, tt.idle)
+			}
+			if got := c.StreamingTimeout(model); got != tt.streaming {
+				t.Errorf("StreamingTimeout = %v, want %v", got, tt.streaming)
+			}
+		})
+	}
+}
+
+func TestTrustedRouterChatCompletion_Request(t *testing.T) {
+	var gotPath string
+	var gotHeaders http.Header
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotPath = r.URL.Path
+		gotHeaders = r.Header.Clone()
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"id":"resp-1","object":"chat.completion","created":1,"model":"z-ai/glm-5.4","choices":[],"usage":{}}`))
+	}))
+	defer ts.Close()
+
+	cfg := &config.Config{
+		APIKey: "global-key",
+		TrustedRouter: config.TrustedRouterConfig{
+			BaseURL: ts.URL + "/v1/chat/completions",
+			APIKey:  "trustedrouter-key",
+		},
+	}
+	c := NewOpenCodeClient(config.NewAtomicConfig(cfg, ""), nil)
+
+	model := config.ModelConfig{Provider: ProviderTrustedRouter, ModelID: "z-ai/glm-5.4"}
+	req := &types.ChatCompletionRequest{
+		Model:    "z-ai/glm-5.4",
+		Messages: []types.ChatMessage{{Role: "user", Content: json.RawMessage(`"hello"`)}},
+	}
+	if _, err := c.ChatCompletionNonStreaming(context.Background(), "z-ai/glm-5.4", req, model); err != nil {
+		t.Fatalf("ChatCompletionNonStreaming() error = %v", err)
+	}
+
+	if gotPath != "/v1/chat/completions" {
+		t.Errorf("request path = %q, want %q", gotPath, "/v1/chat/completions")
+	}
+	for header, want := range map[string]string{
+		"Authorization":           "Bearer trustedrouter-key",
+		"User-Agent":              "routatic-proxy",
+		"X-Title":                 "routatic-proxy",
+		"HTTP-Referer":            "",
+		"X-OpenRouter-Title":      "",
+		"X-OpenRouter-Categories": "",
+		"x-opencode-session":      "",
+	} {
+		if got := gotHeaders.Get(header); got != want {
+			t.Errorf("%s = %q, want %q", header, got, want)
+		}
+	}
+}
+
+func TestSetAttributionHeaders_OnlyForRouters(t *testing.T) {
+	for _, provider := range []string{ProviderOpenCodeGo, ProviderOpenCodeZen, ProviderAWSBedrock} {
+		req := httptest.NewRequest(http.MethodPost, "/", nil)
+		setAttributionHeaders(req, config.ModelConfig{Provider: provider})
+		if len(req.Header) != 0 {
+			t.Errorf("%s headers = %v, want none", provider, req.Header)
+		}
+	}
+
+	req := httptest.NewRequest(http.MethodPost, "/", nil)
+	setAttributionHeaders(req, config.ModelConfig{Provider: ProviderOpenRouter})
+	if got := req.Header.Get("X-Title"); got != "" {
+		t.Errorf("OpenRouter X-Title = %q, want none", got)
 	}
 }

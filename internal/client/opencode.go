@@ -51,10 +51,11 @@ func (t *teeReadCloser) Read(p []byte) (n int, err error) {
 // that knows every provider; these are aliases so call sites keep using
 // client.Provider*.
 const (
-	ProviderOpenCodeGo  = config.ProviderOpenCodeGo
-	ProviderOpenCodeZen = config.ProviderOpenCodeZen
-	ProviderAWSBedrock  = config.ProviderAWSBedrock
-	ProviderOpenRouter  = config.ProviderOpenRouter
+	ProviderOpenCodeGo    = config.ProviderOpenCodeGo
+	ProviderOpenCodeZen   = config.ProviderOpenCodeZen
+	ProviderAWSBedrock    = config.ProviderAWSBedrock
+	ProviderOpenRouter    = config.ProviderOpenRouter
+	ProviderTrustedRouter = config.ProviderTrustedRouter
 )
 
 const (
@@ -62,6 +63,7 @@ const (
 	openRouterReferer    = "https://github.com/routatic/proxy"
 	openRouterTitle      = "routatic-proxy"
 	openRouterCategories = "cli-agent"
+	trustedRouterTitle   = "routatic-proxy"
 )
 
 // APIError represents an HTTP API error returned by an upstream provider.
@@ -98,6 +100,7 @@ func (c *OpenCodeClient) nextAPIKey(keys []string) string {
 
 // getProviderAPIKeys returns the API keys for a specific provider.
 // It checks provider-specific keys first, then falls back to global keys for backward compatibility.
+// TrustedRouter never falls back: the global key belongs to another service.
 func (c *OpenCodeClient) getProviderAPIKeys(modelConfig config.ModelConfig) []string {
 	cfg := c.atomic.Get()
 
@@ -114,6 +117,8 @@ func (c *OpenCodeClient) getProviderAPIKeys(modelConfig config.ModelConfig) []st
 		if keys := cfg.OpenRouter.EffectiveAPIKeys(); len(keys) > 0 {
 			return keys
 		}
+	case IsTrustedRouter(modelConfig):
+		return cfg.TrustedRouter.EffectiveAPIKeys()
 	default:
 		if keys := cfg.OpenCodeGo.EffectiveAPIKeys(); len(keys) > 0 {
 			return keys
@@ -143,6 +148,8 @@ func ProviderKeyCount(atomicCfg *config.AtomicConfig, provider string) int {
 		keys = cfg.AWSBedrock.EffectiveAPIKeys()
 	case ProviderOpenRouter:
 		keys = cfg.OpenRouter.EffectiveAPIKeys()
+	case ProviderTrustedRouter:
+		keys = cfg.TrustedRouter.EffectiveAPIKeys()
 	default:
 		// Unknown provider - default to global keys
 		keys = cfg.EffectiveAPIKeys()
@@ -207,6 +214,11 @@ func (c *OpenCodeClient) StreamIdleTimeout(modelConfig config.ModelConfig) time.
 		if ms <= 0 {
 			ms = cfg.OpenRouter.TimeoutMs
 		}
+	case IsTrustedRouter(modelConfig):
+		ms = cfg.TrustedRouter.StreamTimeoutMs
+		if ms <= 0 {
+			ms = cfg.TrustedRouter.TimeoutMs
+		}
 	default:
 		ms = cfg.OpenCodeGo.StreamTimeoutMs
 		if ms <= 0 {
@@ -233,6 +245,8 @@ func (c *OpenCodeClient) RequestTimeout(model config.ModelConfig) time.Duration 
 		timeoutMs = cfg.OpenCodeZen.TimeoutMs
 	case IsOpenRouter(model):
 		timeoutMs = cfg.OpenRouter.TimeoutMs
+	case IsTrustedRouter(model):
+		timeoutMs = cfg.TrustedRouter.TimeoutMs
 	default:
 		timeoutMs = cfg.OpenCodeGo.TimeoutMs
 	}
@@ -264,6 +278,11 @@ func (c *OpenCodeClient) StreamingTimeout(model config.ModelConfig) time.Duratio
 		timeoutMs = cfg.OpenRouter.StreamingTimeoutMs
 		if timeoutMs <= 0 {
 			timeoutMs = cfg.OpenRouter.TimeoutMs
+		}
+	case IsTrustedRouter(model):
+		timeoutMs = cfg.TrustedRouter.StreamingTimeoutMs
+		if timeoutMs <= 0 {
+			timeoutMs = cfg.TrustedRouter.TimeoutMs
 		}
 	default:
 		timeoutMs = cfg.OpenCodeGo.StreamingTimeoutMs
@@ -344,6 +363,23 @@ func IsOpenRouter(model config.ModelConfig) bool {
 	return Provider(model) == ProviderOpenRouter
 }
 
+// IsTrustedRouter returns true if the model uses the TrustedRouter provider.
+func IsTrustedRouter(model config.ModelConfig) bool {
+	return Provider(model) == ProviderTrustedRouter
+}
+
+// setAttributionHeaders names this proxy to the routers that ask for it. Other
+// providers receive nothing.
+func setAttributionHeaders(req *http.Request, model config.ModelConfig) {
+	switch {
+	case IsOpenRouter(model):
+		setOpenRouterHeaders(req)
+	case IsTrustedRouter(model):
+		req.Header.Set("User-Agent", routaticUserAgent)
+		req.Header.Set("X-Title", trustedRouterTitle)
+	}
+}
+
 func setOpenRouterHeaders(req *http.Request) {
 	req.Header.Set("User-Agent", routaticUserAgent)
 	req.Header.Set("HTTP-Referer", openRouterReferer)
@@ -352,8 +388,8 @@ func setOpenRouterHeaders(req *http.Request) {
 }
 
 // setOpenCodeSessionHeader forwards the OpenCode session ID from ctx to the
-// upstream request, but only for OpenCode Go models. Zen, Bedrock, and
-// OpenRouter do not receive it.
+// upstream request, but only for OpenCode Go models. Zen, Bedrock,
+// OpenRouter, and TrustedRouter do not receive it.
 func setOpenCodeSessionHeader(h http.Header, ctx context.Context, modelConfig config.ModelConfig) {
 	if config.NormalizeProvider(modelConfig.Provider) != config.ProviderOpenCodeGo {
 		return
@@ -426,6 +462,10 @@ func (c *OpenCodeClient) getEndpoint(modelID string, modelConfig config.ModelCon
 		return endpointConfig{BaseURL: cfg.OpenRouter.BaseURL, APIKey: apiKey}
 	}
 
+	if IsTrustedRouter(modelConfig) {
+		return endpointConfig{BaseURL: cfg.TrustedRouter.BaseURL, APIKey: apiKey}
+	}
+
 	// Default: OpenCode Go.
 	//
 	// Deliberately classifies by model ID only, ignoring modelConfig.WireFormat.
@@ -480,9 +520,7 @@ func (c *OpenCodeClient) ChatCompletion(
 	} else {
 		httpReq.Header.Set("Authorization", "Bearer "+endpoint.APIKey)
 	}
-	if IsOpenRouter(modelConfig) {
-		setOpenRouterHeaders(httpReq)
-	}
+	setAttributionHeaders(httpReq, modelConfig)
 	setOpenCodeSessionHeader(httpReq.Header, ctx, modelConfig)
 
 	if req.Stream != nil && *req.Stream {
@@ -632,9 +670,7 @@ func (c *OpenCodeClient) ResponsesCompletion(
 
 	httpReq.Header.Set("Content-Type", "application/json")
 	httpReq.Header.Set("Authorization", "Bearer "+endpoint.APIKey)
-	if IsOpenRouter(modelConfig) {
-		setOpenRouterHeaders(httpReq)
-	}
+	setAttributionHeaders(httpReq, modelConfig)
 	setOpenCodeSessionHeader(httpReq.Header, ctx, modelConfig)
 
 	resp, err := c.httpClient.Do(httpReq)
@@ -733,9 +769,7 @@ func (c *OpenCodeClient) GeminiCompletion(
 
 	httpReq.Header.Set("Content-Type", "application/json")
 	httpReq.Header.Set("Authorization", "Bearer "+endpoint.APIKey)
-	if IsOpenRouter(modelConfig) {
-		setOpenRouterHeaders(httpReq)
-	}
+	setAttributionHeaders(httpReq, modelConfig)
 	setOpenCodeSessionHeader(httpReq.Header, ctx, modelConfig)
 
 	resp, err := c.httpClient.Do(httpReq)
